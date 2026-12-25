@@ -48,11 +48,11 @@ jobs:
       - name: Generate Prisma client
         run: pnpm db:generate
 
+      - name: Build all packages
+        run: pnpm build
+
       - name: Typecheck
         run: pnpm typecheck
 
       - name: Run tests
         run: pnpm test
-
-      - name: Build all packages
-        run: pnpm build
