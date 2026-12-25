@@ -50,8 +50,8 @@ pnpm db:generate && pnpm db:migrate --name init && pnpm db:seed
 
 ## Progress Log
 
-- [ ] **Milestone 1:** Repo, setup, CI, and database schema _(files scaffolded — awaiting local verification & first commit)_
-- [ ] **Milestone 2:** Ingestion API (auth, endpoints CRUD, transactional outbox, idempotency)
+- [x] **Milestone 1:** Repo, setup, CI, and database schema (`v0.1`, merged to `dev`)
+- [x] **Milestone 2:** Ingestion API (auth, endpoints CRUD, transactional outbox, idempotency) (`v0.2`)
 - [ ] **Milestone 3:** Delivery worker (HMAC-SHA256, SSRF guard, timeouts, attempt logging)
 - [ ] **Milestone 4:** Retries, dead-letter queue, replay, and crash-recovery sweeper
 - [ ] **Milestone 5:** Protection and fairness (rate limit, concurrency cap, circuit breaker)
