@@ -26,6 +26,7 @@ export interface AttemptOutcomeInput {
   error: string | null;
   responseSnippet: string | null;
   nextStatus: DeliveryStatus;
+  nextAttemptAt?: Date;
 }
 
 export interface DeliveryRepository {
@@ -42,11 +43,15 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   async claimForDelivery(deliveryId: string, now: Date): Promise<ClaimedDeliveryContext | null> {
+    const clockSkewCutoff = new Date(now.getTime() + 5_000);
     return this.prisma.$transaction(async (tx) => {
       const claim = await tx.delivery.updateMany({
         where: {
           id: deliveryId,
-          status: { in: ['pending', 'failed'] },
+          OR: [
+            { status: 'pending' },
+            { status: 'failed', nextAttemptAt: { lte: clockSkewCutoff } },
+          ],
         },
         data: {
           status: 'delivering',
@@ -112,6 +117,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
           lockedAt: null,
           lastStatusCode: outcome.statusCode,
           lastError: outcome.error,
+          ...(outcome.nextAttemptAt ? { nextAttemptAt: outcome.nextAttemptAt } : {}),
         },
       }),
     ]);

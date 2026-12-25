@@ -111,13 +111,8 @@ describe('DeliveryProcessor', () => {
     ).toEqual({ valid: true });
   });
 
-  it('records failed status when receiver returns non-2xx', async () => {
-    const repo: DeliveryRepository = {
-      claimForDelivery: vi.fn(async () => makeContext()),
-      recordAttemptOutcome: vi.fn(async () => {}),
-      releaseSkipped: vi.fn(async () => {}),
-    };
-    const sender: WebhookHttpSender = {
+  it('schedules a delayed retry on failure before maxAttempts and marks dead at maxAttempts', async () => {
+    const failingSender: WebhookHttpSender = {
       send: vi.fn(async () => ({
         ok: false,
         statusCode: 500,
@@ -126,17 +121,60 @@ describe('DeliveryProcessor', () => {
         responseSnippet: 'boom',
       })),
     };
+    const scheduler = { schedule: vi.fn(async () => {}), close: vi.fn(async () => {}) };
 
-    const processor = new DeliveryProcessor(repo, sender, silentLogger, {
-      encryptionKeyHex: KEY,
-      now: () => NOW,
-    });
-    const result = await processor.process('del-1');
-
-    expect(result.status).toBe('failed');
-    expect(repo.recordAttemptOutcome).toHaveBeenCalledWith(
-      expect.objectContaining({ nextStatus: 'failed', statusCode: 500, responseSnippet: 'boom' }),
+    const retryRepo: DeliveryRepository = {
+      claimForDelivery: vi.fn(async () => makeContext({ attemptNumber: 1, maxAttempts: 3 })),
+      recordAttemptOutcome: vi.fn(async () => {}),
+      releaseSkipped: vi.fn(async () => {}),
+    };
+    const retryProcessor = new DeliveryProcessor(
+      retryRepo,
+      failingSender,
+      silentLogger,
+      {
+        encryptionKeyHex: KEY,
+        retryDelaysMs: [10_000, 30_000],
+        retryJitterRatio: 0,
+        now: () => NOW,
+      },
+      scheduler,
     );
+    const retryResult = await retryProcessor.process('del-1');
+    expect(retryResult).toMatchObject({ status: 'failed', nextRetryDelayMs: 10_000 });
+    expect(scheduler.schedule).toHaveBeenCalledWith('del-1', 10_000, 'del-1-attempt-2');
+    expect(retryRepo.recordAttemptOutcome).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nextStatus: 'failed',
+        statusCode: 500,
+        nextAttemptAt: new Date(NOW.getTime() + 10_000),
+      }),
+    );
+
+    const deadRepo: DeliveryRepository = {
+      claimForDelivery: vi.fn(async () => makeContext({ attemptNumber: 3, maxAttempts: 3 })),
+      recordAttemptOutcome: vi.fn(async () => {}),
+      releaseSkipped: vi.fn(async () => {}),
+    };
+    const deadScheduler = { schedule: vi.fn(async () => {}), close: vi.fn(async () => {}) };
+    const deadProcessor = new DeliveryProcessor(
+      deadRepo,
+      failingSender,
+      silentLogger,
+      {
+        encryptionKeyHex: KEY,
+        retryDelaysMs: [10_000, 30_000],
+        retryJitterRatio: 0,
+        now: () => NOW,
+      },
+      deadScheduler,
+    );
+    const deadResult = await deadProcessor.process('del-1');
+    expect(deadResult.status).toBe('dead');
+    expect(deadRepo.recordAttemptOutcome).toHaveBeenCalledWith(
+      expect.objectContaining({ nextStatus: 'dead', statusCode: 500 }),
+    );
+    expect(deadScheduler.schedule).not.toHaveBeenCalled();
   });
 
   it('skips cleanly if already claimed or endpoint is paused', async () => {

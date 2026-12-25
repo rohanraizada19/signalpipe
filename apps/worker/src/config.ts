@@ -25,6 +25,11 @@ const workerEnvSchema = z
       .transform((value) => value === 'true'),
     DELIVERY_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(10_000),
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(10),
+    RETRY_DELAYS_MS: z.string().optional(),
+    RETRY_JITTER_RATIO: z.coerce.number().min(0).max(0.5).default(0.2),
+    SWEEPER_INTERVAL_MS: z.coerce.number().int().min(1_000).max(300_000).default(15_000),
+    STALE_LOCK_MS: z.coerce.number().int().min(5_000).max(600_000).default(60_000),
+    SWEEPER_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(100),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

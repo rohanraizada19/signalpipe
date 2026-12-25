@@ -7,6 +7,11 @@ import type { AppConfig } from './config.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { createErrorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { createRequestContextMiddleware } from './middleware/request-context.js';
+import { createDeliveriesRouter } from './modules/deliveries/delivery.routes.js';
+import {
+  DeliveryQueryService,
+  PrismaDeliveryQueryRepository,
+} from './modules/deliveries/delivery.service.js';
 import { createEndpointsRouter } from './modules/endpoints/endpoint.routes.js';
 import { EndpointService, PrismaEndpointRepository } from './modules/endpoints/endpoint.service.js';
 import { createEventsRouter } from './modules/events/event.routes.js';
@@ -49,8 +54,15 @@ export function createApp(deps: AppDependencies): Express {
     config.MAX_DELIVERY_ATTEMPTS,
   );
 
+  const deliveryService = new DeliveryQueryService(
+    new PrismaDeliveryQueryRepository(prisma),
+    queue,
+    logger,
+  );
+
   app.use('/v1/endpoints', requireAuth, createEndpointsRouter(endpointService));
   app.use('/v1/events', requireAuth, createEventsRouter(eventService));
+  app.use('/v1/deliveries', requireAuth, createDeliveriesRouter(deliveryService));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger, config.NODE_ENV === 'production'));
