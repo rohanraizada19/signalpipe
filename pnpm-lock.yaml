@@ -265,6 +265,43 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.8)(supports-color@7.2.0)
 
+  apps/worker:
+    dependencies:
+      '@signalpipe/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@signalpipe/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      bullmq:
+        specifier: ^5.34.8
+        version: 5.81.6(supports-color@7.2.0)
+      dotenv:
+        specifier: ^16.4.7
+        version: 16.6.1
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1(supports-color@7.2.0)
+      pino:
+        specifier: ^9.6.0
+        version: 9.14.0
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.5
+        version: 22.20.8
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.16
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.8)(supports-color@7.2.0)
+
   packages/db:
     dependencies:
       '@prisma/client':

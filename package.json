@@ -10,6 +10,7 @@
   "scripts": {
     "build": "pnpm -r build",
     "dev:api": "pnpm --filter @signalpipe/api dev",
+    "dev:worker": "pnpm --filter @signalpipe/worker dev",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
