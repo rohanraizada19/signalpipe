@@ -12,7 +12,7 @@ export interface DeliveryJobPayload {
  * without requiring a live Redis instance in unit tests.
  */
 export interface DeliveryQueueProducer {
-  enqueue(deliveryId: string): Promise<void>;
+  enqueue(deliveryId: string, jobId?: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -36,13 +36,13 @@ export class BullMQDeliveryProducer implements DeliveryQueueProducer {
     });
   }
 
-  async enqueue(deliveryId: string): Promise<void> {
+  async enqueue(deliveryId: string, jobId?: string): Promise<void> {
     await this.queue.add(
       'deliver',
       { deliveryId },
       {
-        // Using deliveryId as jobId prevents duplicate queued jobs for the same delivery attempt.
-        jobId: deliveryId,
+        // Unique jobId prevents duplicate queued jobs for the same attempt while allowing replays.
+        jobId: jobId ?? deliveryId,
       },
     );
   }
