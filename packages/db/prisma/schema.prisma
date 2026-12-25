@@ -1,0 +1,126 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EndpointStatus {
+  active
+  paused
+  disabled
+}
+
+enum DeliveryStatus {
+  pending
+  delivering
+  succeeded
+  failed
+  dead
+}
+
+model Tenant {
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String
+  apiKeyHash   String     @unique @map("api_key_hash")
+  apiKeyPrefix String     @map("api_key_prefix")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  endpoints    Endpoint[]
+  events       Event[]
+
+  @@map("tenants")
+}
+
+model Endpoint {
+  id                      String         @id @default(uuid()) @db.Uuid
+  tenantId                String         @map("tenant_id") @db.Uuid
+  url                     String
+  description             String?
+  /// AES-256-GCM encrypted signing secret (iv:authTag:ciphertext). Must be recoverable to sign payloads.
+  secretEncrypted         String         @map("secret_encrypted")
+  /// Optional previous secret kept during rotation grace period for zero-downtime rollover.
+  previousSecretEncrypted String?        @map("previous_secret_encrypted")
+  previousSecretExpiresAt DateTime?      @map("previous_secret_expires_at")
+  /// Event types this endpoint subscribes to (e.g. ["order.created", "order.paid"] or ["*"]).
+  eventTypes              String[]       @map("event_types")
+  status                  EndpointStatus @default(active)
+  consecutiveFailures     Int            @default(0) @map("consecutive_failures")
+  circuitOpenedAt         DateTime?      @map("circuit_opened_at")
+  pausedReason            String?        @map("paused_reason")
+  rateLimitPerSec         Int            @default(20) @map("rate_limit_per_sec")
+  maxConcurrency          Int            @default(5) @map("max_concurrency")
+  createdAt               DateTime       @default(now()) @map("created_at")
+  updatedAt               DateTime       @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
+
+  @@index([tenantId, status])
+  @@map("endpoints")
+}
+
+model Event {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  type           String
+  payload        Json
+  idempotencyKey String   @map("idempotency_key")
+  /// SHA-256 hash of canonical { type, payload } to reject key reuse with a mismatched body (409).
+  requestHash    String   @map("request_hash")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, createdAt])
+  @@map("events")
+}
+
+model Delivery {
+  id             String         @id @default(uuid()) @db.Uuid
+  eventId        String         @map("event_id") @db.Uuid
+  endpointId     String         @map("endpoint_id") @db.Uuid
+  status         DeliveryStatus @default(pending)
+  attemptCount   Int            @default(0) @map("attempt_count")
+  maxAttempts    Int            @default(8) @map("max_attempts")
+  nextAttemptAt  DateTime       @default(now()) @map("next_attempt_at")
+  /// Tracks whether this delivery has been pushed to BullMQ (closes the DB->Redis dual-write gap).
+  enqueuedAt     DateTime?      @map("enqueued_at")
+  /// Set while a worker holds this delivery so the sweeper can recover rows from crashed workers.
+  lockedAt       DateTime?      @map("locked_at")
+  lastStatusCode Int?           @map("last_status_code")
+  lastError      String?        @map("last_error")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  event    Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  endpoint Endpoint          @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  attempts DeliveryAttempt[]
+
+  @@unique([eventId, endpointId])
+  @@index([status, nextAttemptAt])
+  @@index([endpointId, status])
+  @@index([createdAt, id])
+  @@map("deliveries")
+}
+
+model DeliveryAttempt {
+  id              String   @id @default(uuid()) @db.Uuid
+  deliveryId      String   @map("delivery_id") @db.Uuid
+  attemptNumber   Int      @map("attempt_number")
+  attemptedAt     DateTime @default(now()) @map("attempted_at")
+  statusCode      Int?     @map("status_code")
+  responseMs      Int?     @map("response_ms")
+  error           String?
+  responseSnippet String?  @map("response_snippet")
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId, attemptNumber])
+  @@index([attemptedAt])
+  @@map("delivery_attempts")
+}
